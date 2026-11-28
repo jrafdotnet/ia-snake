@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Modelo DQN 4 Capas - Snake IA</title>
+  <style>
+    body {
+      background-color: #2b2b2b;
+      font-family: monospace;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100dvh;
+      margin: 0;
+      padding: 12px;
+      box-sizing: border-box;
+    }
+    .nokia-phone {
+      background-color: #5a6572;
+      width: 100%;
+      max-width: 370px;
+      padding: 22px 18px 26px;
+      border-radius: 30px;
+      box-sizing: border-box;
+      box-shadow: 0 10px 20px rgba(0,0,0,0.5), inset 0 2px 5px rgba(255,255,255,0.2);
+      color: #fff;
+    }
+    .screen-border {
+      background-color: #a4c200;
+      border: 4px solid #333;
+      border-radius: 10px;
+      padding: 14px 12px;
+      box-shadow: inset 0 0 10px rgba(0,0,0,0.3);
+      color: #000;
+      text-align: left;
+    }
+    .header {
+      font-weight: bold;
+      font-size: 13px;
+      border-bottom: 2px solid #000;
+      padding-bottom: 6px;
+      margin-bottom: 10px;
+      text-align: center;
+    }
+    h2 {
+      font-size: 12px;
+      margin: 12px 0 5px;
+      text-transform: uppercase;
+    }
+    p, li {
+      font-size: 11px;
+      line-height: 1.45;
+      margin: 4px 0;
+    }
+    ul, ol {
+      padding-left: 16px;
+      margin: 4px 0 8px;
+    }
+    .flow-box {
+      background-color: #97b300;
+      border: 1px solid #000;
+      padding: 7px 8px;
+      font-size: 10px;
+      line-height: 1.45;
+      margin: 6px 0 8px;
+      word-break: break-word;
+    }
+    a {
+      color: #000;
+      font-weight: bold;
+    }
+    .actions {
+      margin-top: 14px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      justify-content: center;
+    }
+    .btn {
+      background-color: #88929e;
+      color: #fff;
+      border: none;
+      padding: 7px 12px;
+      border-radius: 4px;
+      font-weight: bold;
+      cursor: pointer;
+      font-size: 11px;
+      text-decoration: none;
+      font-family: monospace;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.3);
+    }
+    .btn:hover { background-color: #6d7782; }
+  </style>
+</head>
+<body>
+
+<div class="nokia-phone">
+  <div class="screen-border">
+    <div class="header">MODELO: DQN 4 CAPAS (v5)</div>
+
+    <h2>¿Qué hace el programa?</h2>
+    <p>
+      Ejecuta un modelo entrenado con Double DQN cargando por defecto <code>weights/dqn_weights_final_v3.json</code>,
+      añadiendo análisis espacial más preciso y control de bucles sin comida para evitar que la serpiente gire en
+      círculos indefinidamente.
+    </p>
+    <ul>
+      <li><b>Flood-fill y alcance de cola:</b> calcula el área libre accesible y verifica si desde cada dirección candidata se puede alcanzar la cola de la serpiente.</li>
+      <li><b>Vector de 19 entradas (con compatibilidad a 16):</b> incorpora señales de accesibilidad a la cola junto con rayos, espacio libre, dirección de comida y longitud.</li>
+      <li><b>Límite de pasos sin comer:</b> reinicia la partida si se excede el umbral de pasos proporcional al puntaje actual.</li>
+    </ul>
+
+    <h2>Flujo de llamadas a métodos</h2>
+    <div class="flow-box">
+      <b>Inicio:</b> resetGame() &rarr; generateFood() &rarr; draw() &rarr; loadDefaultModel() &rarr; applyModelData()<br>
+      <b>Cada ciclo:</b> gameLoop() &rarr; chooseAction() &rarr; getStateVector() &rarr; [getRaycastContinuous(), analyzeFloodAndTail() &rarr; isBodyAt()] &rarr; predictNeuralQ() &rarr; isBodyAt() / generateFood() &rarr; resetGame() &rarr; draw()
+    </div>
+    <ol>
+      <li><b>resetGame() / generateFood() / draw():</b> reinician variables (incluido <code>stepsWithoutFood</code>), colocan la comida y dibujan la escena.</li>
+      <li><b>loadDefaultModel() / applyModelData():</b> cargan <code>weights/dqn_weights_final_v3.json</code>, validan dimensiones de entrada y cargan el modelo.</li>
+      <li><b>gameLoop():</b> incrementa <code>stepsWithoutFood</code>, aplica la acción, evalúa colisiones o límite de pasos sin comer y programa el siguiente ciclo.</li>
+      <li><b>chooseAction():</b> obtiene los valores Q de la red (o tabla) y retorna la acción con mayor puntuación.</li>
+      <li><b>getStateVector():</b> construye el vector de 19 entradas (o 16 si el modelo importado es de tamaño 16).</li>
+      <li><b>getRaycastContinuous() / isBodyAt():</b> miden distancias a obstáculos y comprueban colisiones con el cuerpo.</li>
+      <li><b>analyzeFloodAndTail():</b> ejecuta búsqueda en anchura (flood-fill) considerando si la serpiente comerá o avanzará y verifica si se alcanza la cola.</li>
+      <li><b>predictNeuralQ():</b> realiza el pase hacia adelante por las capas de la red neuronal para estimar los valores Q.</li>
+    </ol>
+
+    <h2>Matemática y metaparámteros</h2>
+    <p>
+      Double DQN reduce la sobreestimación de valores Q separando la selección de la mejor acción en el estado
+      siguiente (red en línea <code>&theta;</code>) de la evaluación de su valor Q (red objetivo <code>&theta;<sup>-</sup></code>):
+      <code>y = r + &gamma; Q(s', argmax<sub>a'</sub> Q(s', a'; &theta;); &theta;<sup>-</sup>)</code>.
+    </p>
+    <ul>
+      <li><b>Desacople de selección y evaluación (&theta; vs &theta;<sup>-</sup>):</b> mitiga el sesgo optimista cuando los valores Q estimados tienen ruido.</li>
+      <li><b>Factor de descuento (&gamma;), tasa de aprendizaje y tamaño de lote:</b> controlan el horizonte de recompensa, la estabilidad del gradiente y la varianza de actualización.</li>
+      <li><b>Política &epsilon;-greedy y horizonte de pasos:</b> regulan la exploración inicial y el corte de episodios improductivos sin comer.</li>
+    </ul>
+
+    <h2>Referencias externas</h2>
+    <ul>
+      <li><a href="https://arxiv.org/abs/1509.06461" target="_blank" rel="noopener noreferrer">van Hasselt et al. (2015) — Deep Reinforcement Learning with Double Q-learning (arXiv)</a></li>
+      <li><a href="https://drl-dql.github.io/2018/11/14/post.html" target="_blank" rel="noopener noreferrer">DRL-DQL — Formulación matemática de DQN vs. Double DQN</a></li>
+      <li><a href="https://en.wikipedia.org/wiki/Flood_fill" target="_blank" rel="noopener noreferrer">Wikipedia — Flood fill algorithm</a></li>
+      <li><a href="https://pytorch.org/docs/stable/index.html" target="_blank" rel="noopener noreferrer">PyTorch Documentation</a></li>
+    </ul>
+  </div>
+
+  <div class="actions">
+    <a href="index_nokia_dqn_v5.html" class="btn">Jugar DQN 4 capas</a>
+    <a href="index.html" class="btn">Volver al menú</a>
+  </div>
+</div>
+
+</body>
+</html>

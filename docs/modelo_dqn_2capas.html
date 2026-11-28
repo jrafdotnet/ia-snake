@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Modelo DQN 2 Capas - Snake IA</title>
+  <style>
+    body {
+      background-color: #2b2b2b;
+      font-family: monospace;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100dvh;
+      margin: 0;
+      padding: 12px;
+      box-sizing: border-box;
+    }
+    .nokia-phone {
+      background-color: #5a6572;
+      width: 100%;
+      max-width: 370px;
+      padding: 22px 18px 26px;
+      border-radius: 30px;
+      box-sizing: border-box;
+      box-shadow: 0 10px 20px rgba(0,0,0,0.5), inset 0 2px 5px rgba(255,255,255,0.2);
+      color: #fff;
+    }
+    .screen-border {
+      background-color: #a4c200;
+      border: 4px solid #333;
+      border-radius: 10px;
+      padding: 14px 12px;
+      box-shadow: inset 0 0 10px rgba(0,0,0,0.3);
+      color: #000;
+      text-align: left;
+    }
+    .header {
+      font-weight: bold;
+      font-size: 13px;
+      border-bottom: 2px solid #000;
+      padding-bottom: 6px;
+      margin-bottom: 10px;
+      text-align: center;
+    }
+    h2 {
+      font-size: 12px;
+      margin: 12px 0 5px;
+      text-transform: uppercase;
+    }
+    p, li {
+      font-size: 11px;
+      line-height: 1.45;
+      margin: 4px 0;
+    }
+    ul, ol {
+      padding-left: 16px;
+      margin: 4px 0 8px;
+    }
+    .flow-box {
+      background-color: #97b300;
+      border: 1px solid #000;
+      padding: 7px 8px;
+      font-size: 10px;
+      line-height: 1.45;
+      margin: 6px 0 8px;
+      word-break: break-word;
+    }
+    a {
+      color: #000;
+      font-weight: bold;
+    }
+    .actions {
+      margin-top: 14px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      justify-content: center;
+    }
+    .btn {
+      background-color: #88929e;
+      color: #fff;
+      border: none;
+      padding: 7px 12px;
+      border-radius: 4px;
+      font-weight: bold;
+      cursor: pointer;
+      font-size: 11px;
+      text-decoration: none;
+      font-family: monospace;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.3);
+    }
+    .btn:hover { background-color: #6d7782; }
+  </style>
+</head>
+<body>
+
+<div class="nokia-phone">
+  <div class="screen-border">
+    <div class="header">MODELO: DQN 2 CAPAS (v3)</div>
+
+    <h2>¿Qué hace el programa?</h2>
+    <p>
+      Evalúa una red neuronal perceptrón multicapa (MLP) cargada por defecto desde
+      <code>weights/dqn_weights_best_v3.json</code> usando propagación hacia adelante con activación ReLU en capas
+      ocultas y salida lineal de valores Q.
+    </p>
+    <ul>
+      <li><b>Vector continuo de 16 entradas:</b> incluye distancias normalizadas en 7 direcciones (raycast continuo), ratio de espacio libre en 3 direcciones, dirección de comida, longitud normalizada y peligro inmediato al frente.</li>
+      <li><b>Métricas en vivo:</b> registra partidas jugadas, puntuación actual, récord máximo y tipo de modelo cargado.</li>
+      <li><b>Soporte dual:</b> puede ejecutar modelos MLP o tablas Q importadas manualmente en formato JSON.</li>
+    </ul>
+
+    <h2>Flujo de llamadas a métodos</h2>
+    <div class="flow-box">
+      <b>Inicio:</b> resetGame() &rarr; generateFood() &rarr; draw() &rarr; loadDefaultModel() &rarr; applyModelData()<br>
+      <b>Cada ciclo:</b> gameLoop() &rarr; chooseAction() &rarr; getStateVector() &rarr; [getRaycastContinuous(), countFreeSpaceRatio() &rarr; isBodyAt()] &rarr; predictNeuralQ() &rarr; isBodyAt() / generateFood() &rarr; resetGame() &rarr; draw()
+    </div>
+    <ol>
+      <li><b>resetGame() / generateFood() / draw():</b> inicializan la partida, ubican la comida en una celda libre y renderizan el tablero.</li>
+      <li><b>loadDefaultModel() / applyModelData():</b> cargan <code>weights/dqn_weights_best_v3.json</code> y configuran el modelo MLP (o una Q-Table importada).</li>
+      <li><b>gameLoop():</b> ejecuta un paso de simulación, actualiza puntaje/récord/partidas y reprograma el temporizador.</li>
+      <li><b>chooseAction():</b> selecciona la acción con mayor valor Q predicho por la red neuronal o por la tabla Q.</li>
+      <li><b>getStateVector():</b> arma el arreglo de 16 características normalizadas del estado actual del juego.</li>
+      <li><b>getRaycastContinuous():</b> calcula el inverso de la distancia hasta un obstáculo o borde en 7 direcciones relativas.</li>
+      <li><b>countFreeSpaceRatio() / isBodyAt():</b> estiman la proporción de espacio libre accesible y detectan segmentos del cuerpo.</li>
+      <li><b>predictNeuralQ():</b> propaga el vector de entrada capa por capa (<code>weights</code> + <code>biases</code> + <code>ReLU</code>) hasta obtener los valores Q de salida.</li>
+    </ol>
+
+    <h2>Matemática y metaparámteros</h2>
+    <p>
+      En lugar de una tabla discreta, DQN aproxima <code>Q(s, a; &theta;)</code> mediante una red neuronal y
+      minimiza una función de pérdida (como MSE o Huber) frente a un objetivo TD calculado con <code>r + &gamma; max<sub>a'</sub> Q(s', a'; &theta;<sup>-</sup>)</code>.
+    </p>
+    <ul>
+      <li><b>Capacidad del Replay Buffer y Batch Size:</b> tamaño de la memoria de transiciones <code>(s, a, r, s')</code> y número de muestras por paso de gradiente para reducir correlación temporal.</li>
+      <li><b>Actualización de Target Network (&theta;<sup>-</sup>):</b> frecuencia de copia de pesos desde la red principal para estabilizar el objetivo de entrenamiento.</li>
+      <li><b>Tasa de aprendizaje (lr) y factor de descuento (&gamma;):</b> regulan el tamaño del paso del optimizador y el peso del valor futuro.</li>
+    </ul>
+
+    <h2>Referencias externas</h2>
+    <ul>
+      <li><a href="https://www.cs.toronto.edu/~vmnih/docs/dqn.pdf" target="_blank" rel="noopener noreferrer">Mnih et al. (2015) — Playing Atari with Deep RL (DQN)</a></li>
+      <li><a href="https://huggingface.co/learn/deep-rl-course/unit3/deep-q-algorithm" target="_blank" rel="noopener noreferrer">Hugging Face Deep RL Course — Fundamentos matemáticos y metaparámteros de DQN</a></li>
+      <li><a href="https://pytorch.org/tutorials/intermediate/reinforcement_q_learning.html" target="_blank" rel="noopener noreferrer">PyTorch Tutorial — Reinforcement Q-Learning</a></li>
+      <li><a href="https://en.wikipedia.org/wiki/Multilayer_perceptron" target="_blank" rel="noopener noreferrer">Wikipedia — Multilayer Perceptron</a></li>
+    </ul>
+  </div>
+
+  <div class="actions">
+    <a href="index_nokia_dqn_v3.html" class="btn">Jugar DQN 2 capas</a>
+    <a href="index.html" class="btn">Volver al menú</a>
+  </div>
+</div>
+
+</body>
+</html>
