@@ -1,0 +1,451 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>Nokia 1100 - Snake IA (Double DQN v5 & Q-Table)</title>
+  <style>
+    body {
+      background-color: #2b2b2b;
+      font-family: monospace;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      height: 100vh;
+      margin: 0;
+    }
+    .nokia-phone {
+      background-color: #5a6572;
+      width: 320px;
+      padding: 25px 20px 30px;
+      border-radius: 30px;
+      text-align: center;
+      box-shadow: 0 10px 20px rgba(0,0,0,0.5), inset 0 2px 5px rgba(255,255,255,0.2);
+    }
+    .screen-border {
+      background-color: #a4c200;
+      border: 4px solid #333;
+      border-radius: 10px;
+      padding: 10px;
+      box-shadow: inset 0 0 10px rgba(0,0,0,0.3);
+    }
+    .header {
+      display: flex;
+      justify-content: space-between;
+      font-weight: bold;
+      margin-bottom: 5px;
+      font-size: 12px;
+      color: #000;
+    }
+    canvas {
+      background-color: #97b300;
+      border: 1px solid #000;
+      display: block;
+      margin: 0 auto;
+      image-rendering: pixelated;
+    }
+    .controls {
+      margin-top: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .control-row {
+      display: flex;
+      gap: 8px;
+      justify-content: center;
+      align-items: center;
+      font-size: 11px;
+      color: #fff;
+    }
+    .control-row input[type="number"] {
+      width: 60px;
+      padding: 4px;
+      border-radius: 4px;
+      border: none;
+      text-align: center;
+    }
+    .btn {
+      background-color: #88929e;
+      color: #fff;
+      border: none;
+      padding: 6px 12px;
+      border-radius: 4px;
+      font-weight: bold;
+      cursor: pointer;
+      font-size: 11px;
+      text-decoration: none;
+      font-family: monospace;
+      display: inline-block;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.3);
+    }
+    .btn:hover { background-color: #6d7782; }
+    .info {
+      color: #fff;
+      font-size: 11px;
+      margin-top: 12px;
+      line-height: 1.4;
+    }
+  </style>
+</head>
+<body>
+
+<div class="nokia-phone">
+  <div class="screen-border">
+    <div class="header">
+      <span>SNAKE IA NOKIA</span>
+      <span id="score">0</span>
+    </div>
+    <canvas id="gameCanvas" width="160" height="160"></canvas>
+  </div>
+  
+  <div class="controls">
+    <div class="control-row">
+      <label>ms:</label>
+      <input type="number" id="speedInput" value="40" min="0" max="1000">
+      <button id="startBtn" class="btn">Empezar</button>
+    </div>
+    <div class="control-row">
+      <button id="importBtn" class="btn">Importar Modelo (.json)</button>
+      <input type="file" id="fileInput" accept=".json" style="display: none;">
+    </div>
+    <div class="control-row">
+      <a href="index.html" class="btn">Volver al menú</a>
+    </div>
+  </div>
+
+  <div class="info">
+    <div>Partidas: <b id="games">0</b> | Récord: <b id="highScore">0</b></div>
+    <div>Motor: <b id="modelType">Sin cargar</b></div>
+  </div>
+</div>
+
+<script>
+document.addEventListener("DOMContentLoaded", function() {
+  const DEFAULT_JSON = "weights/dqn_weights_final_v3.json";
+
+  const canvas = document.getElementById("gameCanvas");
+  const ctx = canvas.getContext("2d");
+  const scoreElement = document.getElementById("score");
+  const highScoreElement = document.getElementById("highScore");
+  const gamesElement = document.getElementById("games");
+  const modelTypeElement = document.getElementById("modelType");
+  const speedInput = document.getElementById("speedInput");
+  const startBtn = document.getElementById("startBtn");
+  const importBtn = document.getElementById("importBtn");
+  const fileInput = document.getElementById("fileInput");
+
+  const gridSize = 10;
+  const tileCount = canvas.width / gridSize;
+  const maxBoardCells = tileCount * tileCount;
+  const DIRS = [{x: 1, y: 0}, {x: 0, y: 1}, {x: -1, y: 0}, {x: 0, y: -1}];
+
+  let snake, food, dirIdx, score, highScore = 0, games = 0;
+  let neuralModel = null;
+  let qTable = null;
+  let isRunning = false;
+  let stepsWithoutFood = 0;
+
+  function applyModelData(data, showAlert = false) {
+    if (data && Array.isArray(data.layers) && data.architecture === "MLP") {
+      const expectedIn = data.inputSize || 19;
+      const actualIn = data.layers[0].weights[0].length;
+      if (expectedIn !== actualIn) {
+        if (showAlert) alert(`Inconsistencia en el JSON: inputSize=${expectedIn} pero pesos=${actualIn}`);
+        return false;
+      }
+      neuralModel = data;
+      qTable = null;
+      modelTypeElement.innerText = `Double DQN (${actualIn} in, ${data.layers.length} capas)`;
+      if (showAlert) alert(`¡Red Neuronal DQN (${actualIn} entradas) cargada con éxito!`);
+      draw();
+      return true;
+    } else if (data && data.qTable) {
+      qTable = data.qTable;
+      neuralModel = null;
+      modelTypeElement.innerText = `Q-Table (${Object.keys(qTable).length} est.)`;
+      if (showAlert) alert("¡Q-Table tabular cargada con éxito!");
+      draw();
+      return true;
+    }
+    return false;
+  }
+
+  function loadDefaultModel() {
+    fetch(DEFAULT_JSON)
+      .then(response => {
+        if (!response.ok) throw new Error("HTTP " + response.status);
+        return response.json();
+      })
+      .then(data => applyModelData(data, false))
+      .catch(() => {});
+  }
+
+  function resetGame() {
+    snake = [{ x: 8, y: 8 }, { x: 7, y: 8 }, { x: 6, y: 8 }, { x: 5, y: 8 }];
+    dirIdx = 0;
+    score = 0;
+    stepsWithoutFood = 0;
+    scoreElement.innerText = score;
+    generateFood();
+  }
+
+  function generateFood() {
+    if (snake.length >= maxBoardCells) return;
+    let valid = false;
+    while (!valid) {
+      food = { x: Math.floor(Math.random() * tileCount), y: Math.floor(Math.random() * tileCount) };
+      valid = !snake.some(part => part.x === food.x && part.y === food.y);
+    }
+  }
+
+  function isBodyAt(x, y) {
+    for (let i = 0; i < snake.length - 1; i++) {
+      if (snake[i].x === x && snake[i].y === y) return true;
+    }
+    return false;
+  }
+
+  function getRaycastContinuous(hx, hy, dx, dy) {
+    let cx = hx + dx, cy = hy + dy, dist = 0;
+    while (cx >= 0 && cx < tileCount && cy >= 0 && cy < tileCount) {
+      dist++;
+      if (isBodyAt(cx, cy)) return 1.0 / dist;
+      cx += dx; cy += dy;
+    }
+    return 1.0 / Math.max(1, dist);
+  }
+
+  function analyzeFloodAndTail(sx, sy) {
+    if (sx < 0 || sx >= tileCount || sy < 0 || sy >= tileCount) {
+      return { sp: 0.0, tail: 0.0 };
+    }
+
+    const willEat = (sx === food.x && sy === food.y);
+    const limitIdx = willEat ? snake.length : snake.length - 1;
+    const bodyBlocks = new Set();
+    for (let i = 0; i < limitIdx; i++) {
+      bodyBlocks.add(`${snake[i].x},${snake[i].y}`);
+    }
+
+    const startKey = `${sx},${sy}`;
+    if (bodyBlocks.has(startKey)) {
+      return { sp: 0.0, tail: 0.0 };
+    }
+
+    const tail = snake[snake.length - 1];
+    const visited = new Set([startKey]);
+    const queue = [{ x: sx, y: sy }];
+    let count = 0;
+    let canReachTail = (sx === tail.x && sy === tail.y) ? 1.0 : 0.0;
+
+    while (queue.length > 0) {
+      const curr = queue.shift();
+      count++;
+      const neighbors = [
+        { x: curr.x + 1, y: curr.y }, { x: curr.x - 1, y: curr.y },
+        { x: curr.x, y: curr.y + 1 }, { x: curr.x, y: curr.y - 1 }
+      ];
+      for (const n of neighbors) {
+        if (n.x >= 0 && n.x < tileCount && n.y >= 0 && n.y < tileCount) {
+          if (n.x === tail.x && n.y === tail.y) {
+            canReachTail = 1.0;
+          }
+          const key = `${n.x},${n.y}`;
+          if (!bodyBlocks.has(key) && !visited.has(key)) {
+            visited.add(key);
+            queue.push(n);
+          }
+        }
+      }
+    }
+
+    return { sp: count / maxBoardCells, tail: canReachTail };
+  }
+
+  function getStateVector() {
+    const hx = snake[0].x, hy = snake[0].y;
+    const dirF = DIRS[dirIdx], dirR = DIRS[(dirIdx + 1) % 4];
+    const dirB = DIRS[(dirIdx + 2) % 4], dirL = DIRS[(dirIdx + 3) % 4];
+
+    const dF  = getRaycastContinuous(hx, hy, dirF.x, dirF.y);
+    const dFR = getRaycastContinuous(hx, hy, dirF.x + dirR.x, dirF.y + dirR.y);
+    const dR  = getRaycastContinuous(hx, hy, dirR.x, dirR.y);
+    const dBR = getRaycastContinuous(hx, hy, dirB.x + dirR.x, dirB.y + dirR.y);
+    const dBL = getRaycastContinuous(hx, hy, dirB.x + dirL.x, dirB.y + dirL.y);
+    const dL  = getRaycastContinuous(hx, hy, dirL.x, dirL.y);
+    const dFL = getRaycastContinuous(hx, hy, dirF.x + dirL.x, dirF.y + dirL.y);
+
+    const resF = analyzeFloodAndTail(hx + dirF.x, hy + dirF.y);
+    const resR = analyzeFloodAndTail(hx + dirR.x, hy + dirR.y);
+    const resL = analyzeFloodAndTail(hx + dirL.x, hy + dirL.y);
+
+    const fx = food.x - hx, fy = food.y - hy;
+    const foodF = Math.max(0.0, (fx * dirF.x + fy * dirF.y) / tileCount);
+    const foodR = Math.max(0.0, (fx * dirR.x + fy * dirR.y) / tileCount);
+    const foodL = Math.max(0.0, (fx * dirL.x + fy * dirL.y) / tileCount);
+    const foodB = Math.max(0.0, (fx * dirB.x + fy * dirB.y) / tileCount);
+
+    const normLen = snake.length / maxBoardCells;
+    const dangerImmediate = resF.sp === 0.0 ? 1.0 : 0.0;
+
+    if (neuralModel && neuralModel.inputSize === 16) {
+      return [
+        dF, dFR, dR, dBR, dBL, dL, dFL,
+        resF.sp, resR.sp, resL.sp,
+        foodF, foodR, foodL, foodB,
+        normLen, dF === 1.0 ? 1.0 : 0.0
+      ];
+    }
+
+    return [
+      dF, dFR, dR, dBR, dBL, dL, dFL,
+      resF.sp, resR.sp, resL.sp,
+      resF.tail, resR.tail, resL.tail,
+      foodF, foodR, foodL, foodB,
+      normLen, dangerImmediate
+    ];
+  }
+
+  function predictNeuralQ(inputVector) {
+    let activations = inputVector;
+    for (let l = 0; l < neuralModel.layers.length; l++) {
+      const { weights, biases } = neuralModel.layers[l];
+      const isOutput = (l === neuralModel.layers.length - 1);
+      const nextAct = new Array(biases.length);
+      for (let i = 0; i < biases.length; i++) {
+        let sum = biases[i];
+        const wRow = weights[i];
+        for (let j = 0; j < activations.length; j++) {
+          sum += wRow[j] * activations[j];
+        }
+        nextAct[i] = isOutput ? sum : Math.max(0, sum);
+      }
+      activations = nextAct;
+    }
+    return activations;
+  }
+
+  function getDiscreteState() {
+    const hx = snake[0].x, hy = snake[0].y;
+    const dirF = DIRS[dirIdx], dirR = DIRS[(dirIdx + 1) % 4], dirL = DIRS[(dirIdx + 3) % 4];
+    function rayDiscrete(dx, dy) {
+      let cx = hx + dx, cy = hy + dy, dist = 0, hit = 0;
+      while (cx >= 0 && cx < tileCount && cy >= 0 && cy < tileCount) {
+        dist++;
+        if (isBodyAt(cx, cy)) { hit = 1; break; }
+        cx += dx; cy += dy;
+      }
+      return { cat: dist <= 1 ? 0 : (dist <= 3 ? 1 : 2), hit };
+    }
+    const rF = rayDiscrete(dirF.x, dirF.y), rR = rayDiscrete(dirR.x, dirR.y), rL = rayDiscrete(dirL.x, dirL.y);
+    const spF = (analyzeFloodAndTail(hx + dirF.x, hy + dirF.y).sp * maxBoardCells) < snake.length ? 1 : 0;
+    const spR = (analyzeFloodAndTail(hx + dirR.x, hy + dirR.y).sp * maxBoardCells) < snake.length ? 1 : 0;
+    const spL = (analyzeFloodAndTail(hx + dirL.x, hy + dirL.y).sp * maxBoardCells) < snake.length ? 1 : 0;
+    const fx = food.x - hx, fy = food.y - hy;
+    const fF = (fx * dirF.x + fy * dirF.y) > 0 ? 1 : 0;
+    const fR = (fx * dirR.x + fy * dirR.y) > 0 ? 1 : 0;
+    const fL = (fx * dirL.x + fy * dirL.y) > 0 ? 1 : 0;
+    const fB = (fx * (-dirF.x) + fy * (-dirF.y)) > 0 ? 1 : 0;
+    return `${rF.cat}${rR.cat}${rL.cat}_${rF.hit}${rR.hit}${rL.hit}_${spF}${spR}${spL}_${fF}${fR}${fL}${fB}`;
+  }
+
+  function chooseAction() {
+    if (neuralModel) {
+      const qVals = predictNeuralQ(getStateVector());
+      return qVals.indexOf(Math.max(...qVals));
+    }
+    if (qTable) {
+      const st = getDiscreteState();
+      const qVals = qTable[st];
+      if (!qVals) return st[0] === '0' ? 1 : 0;
+      return qVals.indexOf(Math.max(...qVals));
+    }
+    return 0;
+  }
+
+  function gameLoop() {
+    if (!isRunning) return;
+    stepsWithoutFood++;
+    const action = chooseAction();
+    if (action === 1) dirIdx = (dirIdx + 1) % 4;
+    else if (action === 2) dirIdx = (dirIdx + 3) % 4;
+
+    const d = DIRS[dirIdx];
+    const head = { x: snake[0].x + d.x, y: snake[0].y + d.y };
+    const stepLimit = 150 * (Math.floor(score / 10) + 1);
+
+    if (head.x < 0 || head.x >= tileCount || head.y < 0 || head.y >= tileCount || isBodyAt(head.x, head.y) || stepsWithoutFood > stepLimit) {
+      games++;
+      gamesElement.innerText = games;
+      resetGame();
+    } else if (head.x === food.x && head.y === food.y) {
+      snake.unshift(head);
+      score += 10;
+      stepsWithoutFood = 0;
+      scoreElement.innerText = score;
+      if (score > highScore) {
+        highScore = score;
+        highScoreElement.innerText = highScore;
+      }
+      generateFood();
+    } else {
+      snake.unshift(head);
+      snake.pop();
+    }
+
+    draw();
+    const speed = parseInt(speedInput.value) || 0;
+    setTimeout(gameLoop, speed);
+  }
+
+  function draw() {
+    ctx.fillStyle = "#97b300";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = "#000000";
+    snake.forEach((p) => {
+      ctx.fillRect(p.x * gridSize + 1, p.y * gridSize + 1, gridSize - 2, gridSize - 2);
+    });
+    ctx.fillRect(food.x * gridSize + 2, food.y * gridSize + 2, gridSize - 4, gridSize - 4);
+  }
+
+  importBtn.addEventListener("click", () => fileInput.click());
+
+  fileInput.addEventListener("change", function(e) {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = function(ev) {
+      try {
+        const data = JSON.parse(ev.target.result);
+        if (!applyModelData(data, true)) {
+          alert("Formato JSON no reconocido.");
+        }
+      } catch (err) {
+        alert("Error al leer el archivo JSON.");
+      }
+    };
+    reader.readAsText(file);
+  });
+
+  startBtn.addEventListener("click", function() {
+    if (!isRunning) {
+      if (!neuralModel && !qTable) {
+        alert("Importa primero un archivo .json (DQN o Q-Table).");
+        return;
+      }
+      isRunning = true;
+      startBtn.innerText = "Pausar";
+      gameLoop();
+    } else {
+      isRunning = false;
+      startBtn.innerText = "Empezar";
+    }
+  });
+
+  resetGame();
+  draw();
+  loadDefaultModel();
+});
+</script>
+</body>
+</html>

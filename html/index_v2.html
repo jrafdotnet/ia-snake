@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>Nokia 1100 - Snake IA (Inferencia Pura)</title>
+  <style>
+    body {
+      background-color: #2b2b2b;
+      font-family: monospace;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      height: 100vh;
+      margin: 0;
+    }
+
+    .nokia-phone {
+      background-color: #5a6572;
+      width: 320px;
+      padding: 25px 20px 30px;
+      border-radius: 30px;
+      text-align: center;
+      box-shadow: 0 10px 20px rgba(0,0,0,0.5), inset 0 2px 5px rgba(255,255,255,0.2);
+    }
+
+    .screen-border {
+      background-color: #a4c200;
+      border: 4px solid #333;
+      border-radius: 10px;
+      padding: 10px;
+      box-shadow: inset 0 0 10px rgba(0,0,0,0.3);
+    }
+
+    .header {
+      display: flex;
+      justify-content: space-between;
+      font-weight: bold;
+      margin-bottom: 5px;
+      font-size: 12px;
+      color: #000;
+    }
+
+    canvas {
+      background-color: #97b300;
+      border: 1px solid #000;
+      display: block;
+      margin: 0 auto;
+      image-rendering: pixelated;
+    }
+
+    .controls {
+      margin-top: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .control-row {
+      display: flex;
+      gap: 8px;
+      justify-content: center;
+      align-items: center;
+      font-size: 11px;
+      color: #fff;
+    }
+
+    .control-row input[type="number"] {
+      width: 60px;
+      padding: 4px;
+      border-radius: 4px;
+      border: none;
+      text-align: center;
+    }
+
+    .btn {
+      background-color: #88929e;
+      color: #fff;
+      border: none;
+      padding: 6px 12px;
+      border-radius: 4px;
+      font-weight: bold;
+      cursor: pointer;
+      font-size: 11px;
+      text-decoration: none;
+      font-family: monospace;
+      display: inline-block;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.3);
+    }
+
+    .btn:hover {
+      background-color: #6d7782;
+    }
+
+    .info {
+      color: #fff;
+      font-size: 11px;
+      margin-top: 12px;
+      line-height: 1.4;
+    }
+  </style>
+</head>
+<body>
+
+<div class="nokia-phone">
+  <div class="screen-border">
+    <div class="header">
+      <span>SNAKE IA INFERENCIA</span>
+      <span id="score">0</span>
+    </div>
+    <canvas id="gameCanvas" width="160" height="160"></canvas>
+  </div>
+  
+  <div class="controls">
+    <div class="control-row">
+      <label>ms:</label>
+      <input type="number" id="speedInput" value="50" min="0" max="1000">
+      <button id="startBtn" class="btn">Empezar</button>
+    </div>
+
+    <div class="control-row">
+      <button id="importBtn" class="btn">Importar QTable (.json)</button>
+      <input type="file" id="fileInput" accept=".json" style="display: none;">
+    </div>
+
+    <div class="control-row">
+      <a href="index.html" class="btn">Volver al menú</a>
+    </div>
+  </div>
+
+  <div class="info">
+    <div>Partidas: <b id="games">0</b> | Estados Cargados: <b id="statesCount">0</b></div>
+    <div>Modo: <b>Explotación Pura (Argmax)</b></div>
+  </div>
+</div>
+
+<script>
+document.addEventListener("DOMContentLoaded", function() {
+  const DEFAULT_JSON = "weights/qtable_colab_v2.json";
+
+  const canvas = document.getElementById("gameCanvas");
+  const ctx = canvas.getContext("2d");
+  const scoreElement = document.getElementById("score");
+  const gamesElement = document.getElementById("games");
+  const statesCountElement = document.getElementById("statesCount");
+  const speedInput = document.getElementById("speedInput");
+  const startBtn = document.getElementById("startBtn");
+  const importBtn = document.getElementById("importBtn");
+  const fileInput = document.getElementById("fileInput");
+
+  const gridSize = 10;
+  const tileCount = canvas.width / gridSize;
+
+  let snake, food, dx, dy, score, games = 0;
+  let qTable = {}; 
+  let isRunning = false;
+
+  window.qTable = qTable;
+
+  function applyQTableData(importedData, showAlert = false) {
+    if (importedData && importedData.qTable) {
+      qTable = importedData.qTable;
+      window.qTable = qTable;
+      statesCountElement.innerText = Object.keys(qTable).length;
+      if (showAlert) alert("¡QTable cargada con éxito!");
+      draw();
+      return true;
+    }
+    return false;
+  }
+
+  function loadDefaultModel() {
+    fetch(DEFAULT_JSON)
+      .then(response => {
+        if (!response.ok) throw new Error("HTTP " + response.status);
+        return response.json();
+      })
+      .then(data => applyQTableData(data, false))
+      .catch(() => {
+        statesCountElement.innerText = "0 (no auto)";
+      });
+  }
+
+  function resetGame() {
+    snake = [
+      { x: 8, y: 8 },
+      { x: 7, y: 8 },
+      { x: 6, y: 8 },
+      { x: 5, y: 8 }
+    ];
+    dx = 1; dy = 0;
+    score = 0;
+    scoreElement.innerText = score;
+    generateFood();
+  }
+
+  function generateFood() {
+    let valid = false;
+    while (!valid) {
+      food = {
+        x: Math.floor(Math.random() * tileCount),
+        y: Math.floor(Math.random() * tileCount)
+      };
+      valid = !snake.some(part => part.x === food.x && part.y === food.y);
+    }
+  }
+
+  function isCollision(pt) {
+    if (pt.x < 0 || pt.x >= tileCount || pt.y < 0 || pt.y >= tileCount) return true;
+    return snake.some((part, idx) => idx !== 0 && part.x === pt.x && part.y === pt.y);
+  }
+
+  function getRaycastData(startPt, dirX, dirY) {
+    let curr = { x: startPt.x + dirX, y: startPt.y + dirY };
+    let dist = 0;
+    let hitBody = 0;
+
+    while (curr.x >= 0 && curr.x < tileCount && curr.y >= 0 && curr.y < tileCount) {
+      dist++;
+      if (snake.some((part, idx) => idx !== 0 && part.x === curr.x && part.y === curr.y)) {
+        hitBody = 1;
+        break;
+      }
+      curr.x += dirX;
+      curr.y += dirY;
+    }
+
+    let distCategory = 2;
+    if (dist <= 1) distCategory = 0;
+    else if (dist <= 3) distCategory = 1;
+
+    return { distCategory, hitBody };
+  }
+
+  function countFreeSpace(startPt) {
+    if (isCollision(startPt)) return 0;
+    let visited = new Set();
+    let queue = [startPt];
+    visited.add(`${startPt.x},${startPt.y}`);
+    let count = 0;
+    let maxCheck = snake.length + 5;
+
+    while (queue.length > 0 && count < maxCheck) {
+      let current = queue.shift();
+      count++;
+
+      const neighbors = [
+        { x: current.x + 1, y: current.y },
+        { x: current.x - 1, y: current.y },
+        { x: current.x, y: current.y + 1 },
+        { x: current.x, y: current.y - 1 }
+      ];
+
+      for (let n of neighbors) {
+        let key = `${n.x},${n.y}`;
+        if (!isCollision(n) && !visited.has(key)) {
+          visited.add(key);
+          queue.push(n);
+        }
+      }
+    }
+    return count;
+  }
+
+  function getState() {
+    const head = snake[0];
+
+    const dirF = { x: dx, y: dy };
+    const dirR = { x: -dy, y: dx };
+    const dirL = { x: dy, y: -dx };
+
+    const ptF = { x: head.x + dirF.x, y: head.y + dirF.y };
+    const ptR = { x: head.x + dirR.x, y: head.y + dirR.y };
+    const ptL = { x: head.x + dirL.x, y: head.y + dirL.y };
+
+    const rayF = getRaycastData(head, dirF.x, dirF.y);
+    const rayR = getRaycastData(head, dirR.x, dirR.y);
+    const rayL = getRaycastData(head, dirL.x, dirL.y);
+
+    const spaceF = countFreeSpace(ptF) < snake.length ? 1 : 0;
+    const spaceR = countFreeSpace(ptR) < snake.length ? 1 : 0;
+    const spaceL = countFreeSpace(ptL) < snake.length ? 1 : 0;
+
+    const foodDirX = food.x - head.x;
+    const foodDirY = food.y - head.y;
+
+    const foodF = (foodDirX * dirF.x + foodDirY * dirF.y) > 0 ? 1 : 0;
+    const foodR = (foodDirX * dirR.x + foodDirY * dirR.y) > 0 ? 1 : 0;
+    const foodL = (foodDirX * dirL.x + foodDirY * dirL.y) > 0 ? 1 : 0;
+    const foodB = (foodDirX * (-dirF.x) + foodDirY * (-dirF.y)) > 0 ? 1 : 0;
+
+    return `${rayF.distCategory}${rayR.distCategory}${rayL.distCategory}_${rayF.hitBody}${rayR.hitBody}${rayL.hitBody}_${spaceF}${spaceR}${spaceL}_${foodF}${foodR}${foodL}${foodB}`;
+  }
+
+  window.getState = getState;
+
+  function chooseBestAction(state) {
+    const qValues = qTable[state];
+    
+    if (!qValues) {
+      if (state[0] === '0') return 1;
+      return 0; 
+    }
+    
+    return qValues.indexOf(Math.max(...qValues));
+  }
+
+  function applyAction(action) {
+    const directions = [{x: 1, y: 0}, {x: 0, y: 1}, {x: -1, y: 0}, {x: 0, y: -1}];
+    let currentIdx = directions.findIndex(d => d.x === dx && d.y === dy);
+
+    if (action === 1) currentIdx = (currentIdx + 1) % 4;
+    else if (action === 2) currentIdx = (currentIdx + 3) % 4;
+
+    dx = directions[currentIdx].x;
+    dy = directions[currentIdx].y;
+  }
+
+  function gameLoop() {
+    if (!isRunning) return;
+
+    const state = getState();
+    const action = chooseBestAction(state);
+
+    applyAction(action);
+
+    const head = { x: snake[0].x + dx, y: snake[0].y + dy };
+
+    if (isCollision(head)) {
+      games++;
+      gamesElement.innerText = games;
+      resetGame();
+    } 
+    else if (head.x === food.x && head.y === food.y) {
+      snake.unshift(head);
+      score += 10;
+      scoreElement.innerText = score;
+      generateFood();
+    } 
+    else {
+      snake.unshift(head);
+      snake.pop();
+    }
+
+    draw();
+
+    const speed = parseInt(speedInput.value) || 0;
+    setTimeout(gameLoop, speed);
+  }
+
+  function draw() {
+    ctx.fillStyle = "#97b300";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    ctx.fillStyle = "#000000";
+    snake.forEach(p => ctx.fillRect(p.x * gridSize, p.y * gridSize, gridSize - 1, gridSize - 1));
+    ctx.fillRect(food.x * gridSize, food.y * gridSize, gridSize - 1, gridSize - 1);
+  }
+
+  importBtn.addEventListener("click", () => fileInput.click());
+
+  fileInput.addEventListener("change", function(e) {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = function(ev) {
+      try {
+        const importedData = JSON.parse(ev.target.result);
+        if (!applyQTableData(importedData, true)) {
+          alert("Formato JSON no reconocido.");
+        }
+      } catch (err) {
+        alert("Error al procesar el archivo JSON.");
+      }
+    };
+    reader.readAsText(file);
+  });
+
+  startBtn.addEventListener("click", function() {
+    if (!isRunning) {
+      if (Object.keys(qTable).length === 0) {
+        alert("Por favor, importa primero el archivo JSON.");
+        return;
+      }
+      isRunning = true;
+      startBtn.innerText = "Pausar";
+      gameLoop();
+    } else {
+      isRunning = false;
+      startBtn.innerText = "Empezar";
+    }
+  });
+
+  resetGame();
+  draw();
+  loadDefaultModel();
+});
+</script>
+</body>
+</html>

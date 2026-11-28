@@ -1,0 +1,41 @@
+Para obtener el rendimiento óptimo en tu juego de Snake, los parámetros deben ajustarse según el objetivo de cada etapa:
+
+* **En la fase de entrenamiento:** El agente necesita libertad para probar rutas raras y flexibilidad para ajustar su $Q$-Table rápido sin quedarse atascado.
+* **En la fase post-importación (explotación):** El agente ya posee una $Q$-Table madura, por lo que debe dejar de tomar decisiones al azar y volverse muy conservador con los valores que actualiza para no corruptor el conocimiento previo.
+
+---
+
+### Configuración sugerida por fase
+
+| Parámetro | Fase 1: Entrenamiento (Desde cero) | Fase 2: Ejecución (Post-Importación) | ¿Por qué cambia? |
+| --- | --- | --- | --- |
+| **Alpha ($\alpha$)** | **`0.20`** | **`0.01` a `0.05**` | Un $\alpha$ bajo protege la $Q$-Table importada para que un movimiento atípico o un encierro inevitable no arruine las recompensas aprendidas durante miles de partidas. |
+| **Epsilon ($\epsilon$)** | **`1.00`** | **`0.00` a `0.05**` | Al importar, ya no necesitas que la serpiente cometa errores a propósito ($100\%$ explotación del conocimiento guardado). |
+| **Decay** | **`0.0010` a `0.0020**` | **`0.0000`** | Al no haber exploración activa (o ser mínima), el decaimiento se puede apagar o fijar en cero para mantener la tasa de exploración estable. |
+
+---
+
+### Resumen operativo para los inputs de tu interfaz
+
+1. **Cuando le das a "Empezar" desde cero:**
+* **Alpha:** `0.2`
+* **Epsilon:** `1.0`
+* **Decay:** `0.001` *(alcanzará el 0% de azar aproximadamente a las 1,000 partidas)*
+
+
+2. **Cuando presionas "Importar QTable":**
+* Ajusta **Alpha** a `0.02` (o `0.05`).
+* Ajusta **Epsilon** a `0.01` (o `0.00` si quieres ver su rendimiento $100\%$ determinista sin ningún movimiento al azar).
+* Ajusta **Decay** a `0.0000`.
+-----------------
+¿Cómo mejorarlo drásticamente para la próxima ejecución?
+Si quieres entrenarla para que alcance puntuaciones promedio de 50 a 100+, ajusta solo este parámetro en el código de Colab:
+
+Reduce el EPSILON_DECAY:
+Cámbialo de 0.000035 a 0.00002 (o sube los episodios a 50,000 u 80,000).
+
+Objetivo: Lograr que Epsilon permanezca en fase de exploración por más tiempo mientras la serpiente se vuelve más larga, para que la Q-Table registre más de 2,500 estados.
+
+Recompensa por comer (Reward):
+Si quieres motivarla a comer más seguido, puedes subir la recompensa de comer fruta de 12.0 a 15.0 o 20.0.
+--------------------
