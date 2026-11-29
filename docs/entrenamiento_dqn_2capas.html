@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Entrenamiento DQN 2 Capas (.py) - Snake IA</title>
+  <style>
+    body {
+      background-color: #2b2b2b;
+      font-family: monospace;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100dvh;
+      margin: 0;
+      padding: 12px;
+      box-sizing: border-box;
+    }
+    .nokia-phone {
+      background-color: #5a6572;
+      width: 100%;
+      max-width: 370px;
+      padding: 22px 18px 26px;
+      border-radius: 30px;
+      box-sizing: border-box;
+      box-shadow: 0 10px 20px rgba(0,0,0,0.5), inset 0 2px 5px rgba(255,255,255,0.2);
+      color: #fff;
+    }
+    .screen-border {
+      background-color: #a4c200;
+      border: 4px solid #333;
+      border-radius: 10px;
+      padding: 14px 12px;
+      box-shadow: inset 0 0 10px rgba(0,0,0,0.3);
+      color: #000;
+      text-align: left;
+    }
+    .header {
+      font-weight: bold;
+      font-size: 13px;
+      border-bottom: 2px solid #000;
+      padding-bottom: 6px;
+      margin-bottom: 10px;
+      text-align: center;
+    }
+    h2 {
+      font-size: 12px;
+      margin: 12px 0 5px;
+      text-transform: uppercase;
+    }
+    p, li {
+      font-size: 11px;
+      line-height: 1.45;
+      margin: 4px 0;
+    }
+    ul, ol {
+      padding-left: 16px;
+      margin: 4px 0 8px;
+    }
+    .math-box {
+      background-color: #97b300;
+      border: 1px solid #000;
+      padding: 7px 8px;
+      font-size: 10px;
+      line-height: 1.45;
+      margin: 6px 0 8px;
+      word-break: break-word;
+    }
+    a {
+      color: #000;
+      font-weight: bold;
+    }
+    .actions {
+      margin-top: 14px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      justify-content: center;
+    }
+    .btn {
+      background-color: #88929e;
+      color: #fff;
+      border: none;
+      padding: 7px 12px;
+      border-radius: 4px;
+      font-weight: bold;
+      cursor: pointer;
+      font-size: 11px;
+      text-decoration: none;
+      font-family: monospace;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.3);
+    }
+    .btn:hover { background-color: #6d7782; }
+  </style>
+</head>
+<body>
+
+<div class="nokia-phone">
+  <div class="screen-border">
+    <div class="header">ENTRENAMIENTO: train_snake_dqn_kaggle_v3.py</div>
+
+    <h2>1. Definición de Estados (s) y Acciones (a)</h2>
+    <ul>
+      <li><b>Estado (s) — Vector continuo de 16 números (<code>float32</code>):</b> <code>get_state_vector()</code> arma un arreglo decimal:
+        <ul>
+          <li><code>d_f..d_fl</code> (7): inverso de distancia (<code>1.0/dist</code>) en 7 direcciones (incluye diagonales).</li>
+          <li><code>sp_f, sp_r, sp_l</code> (3): ratio de espacio libre BFS (<code>count/64.0</code>).</li>
+          <li><code>food_f..food_b</code> (4): proyección normalizada (<code>0.0</code> a <code>1.0</code>) hacia la comida.</li>
+          <li><code>norm_len</code> (1) y <code>danger_immediate</code> (1): longitud relativa (<code>len/256</code>) y alerta si <code>d_f == 1.0</code>.</li>
+        </ul>
+      </li>
+      <li><b>Acciones (a) — 3 salidas neuronales:</b> <code>0</code> (seguir recto), <code>1</code> (girar derecha: <code>(dir_idx+1)%4</code>), <code>2</code> (girar izquierda: <code>(dir_idx+3)%4</code>).</li>
+    </ul>
+
+    <h2>2. ¿Hay Tabla Q? (Memoria y Guardado)</h2>
+    <p>
+      <b>NO existe tabla Q:</b> al usar decimales continuos hay infinitos estados posibles. En su lugar:
+    </p>
+    <ul>
+      <li><b>Aproximador neuronal:</b> una red <code>16 &rarr; 64 (ReLU) &rarr; 32 (ReLU) &rarr; 3</code> calcula los 3 valores Q en tiempo real.</li>
+      <li><b>Buffer de memoria (<code>deque</code>):</b> guarda las últimas <code>50,000</code> jugadas <code>(s, a, r, s', done)</code>; al llenarse, descarta automáticamente la más antigua.</li>
+      <li><b>Criterio de guardado en disco:</b> cada 500 episodios exporta <code>dqn_weights_best.json</code> <b>solo si</b> el promedio reciente supera el récord (<code>avg_score &gt; best_avg</code>).</li>
+    </ul>
+
+    <h2>3. Paso a Paso en Cada Episodio y Ecuación</h2>
+    <p>
+      Durante <b>12,000 episodios</b> (<code>LR=0.001</code>, <code>&gamma;=0.95</code>, <code>BATCH=128</code>):
+    </p>
+    <ol>
+      <li><b>Inicio:</b> serpiente en <code>(8,8)..(5,8)</code>, calcula vector <code>state</code> de 16 floats.</li>
+      <li><b>Decisión (&epsilon;-greedy):</b> explora al azar con probabilidad <code>&epsilon;</code> o elige <code>policy_net(state).argmax()</code>.</li>
+      <li><b>Reward Shaping:</b> <code>-20.0</code> (muerte/bucle <code>&gt;80*(score//10+1)</code>), <code>+25.0</code> (comer), <code>+0.15</code> si reduce distancia Manhattan a la comida o <code>-0.25</code> si se aleja.</li>
+      <li><b>¿Dónde se aplica la ecuación?:</b> <b>en cada paso donde <code>len(memory) &ge; 128</code></b>, se extrae un lote aleatorio de 128 experiencias y se calcula el objetivo con la red congelada <code>target_net (&theta;<sup>-</sup>)</code>:</li>
+    </ol>
+    <div class="math-box">
+      y<sub>j</sub> = r<sub>j</sub> + &gamma; &middot; max<sub>a'</sub> Q(s'<sub>j</sub>, a'; &theta;<sup>-</sup>) &middot; (1 - done<sub>j</sub>)<br>
+      Loss = SmoothL1Loss( Q(s<sub>j</sub>, a<sub>j</sub>; &theta;), y<sub>j</sub> )
+    </div>
+    <ol start="5">
+      <li><b>Cierre de episodio:</b> multiplica <code>&epsilon; *= 0.9994</code> y cada 10 episodios copia pesos a <code>target_net</code>.</li>
+    </ol>
+
+    <h2>4. Aplicaciones Reales de DQN Estándar</h2>
+    <ul>
+      <li><b>Refrigeración en Data Centers:</b> ajuste de sistemas HVAC según sensores continuos de temperatura y carga.</li>
+      <li><b>Control de drones y videojuegos 2D:</b> navegación con sensores LiDAR continuos.</li>
+      <li><b>Autoescalado en la nube:</b> asignación dinámica de contenedores según métricas de CPU y latencia.</li>
+    </ul>
+
+    <h2>Enlaces de Refuerzo</h2>
+    <ul>
+      <li><a href="https://pytorch.org/docs/stable/generated/torch.nn.SmoothL1Loss.html" target="_blank" rel="noopener noreferrer">PyTorch Docs — SmoothL1Loss (Huber Loss)</a></li>
+      <li><a href="https://deepmind.google/discover/blog/deep-reinforcement-learning/" target="_blank" rel="noopener noreferrer">DeepMind Blog — Deep RL &amp; Experience Replay</a></li>
+      <li><a href="https://arxiv.org/abs/1312.5602" target="_blank" rel="noopener noreferrer">arXiv — Playing Atari with Deep Reinforcement Learning</a></li>
+    </ul>
+  </div>
+
+  <div class="actions">
+    <a href="modelo_dqn_2capas.html" class="btn">&larr; Volver a Modelo DQN 2 Capas</a>
+    <a href="index.html" class="btn">Menú Principal</a>
+  </div>
+</div>
+
+</body>
+</html>

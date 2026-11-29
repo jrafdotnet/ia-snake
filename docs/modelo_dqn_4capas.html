@@ -91,6 +91,8 @@
       box-shadow: 0 2px 4px rgba(0,0,0,0.3);
     }
     .btn:hover { background-color: #6d7782; }
+    .btn-primary { background-color: #2f3e46; }
+    .btn-primary:hover { background-color: #1f292e; }
   </style>
 </head>
 <body>
@@ -127,7 +129,7 @@
       <li><b>predictNeuralQ():</b> realiza el pase hacia adelante por las capas de la red neuronal para estimar los valores Q.</li>
     </ol>
 
-    <h2>Matemática y metaparámteros</h2>
+    <h2>Matemática y metaparámetros</h2>
     <p>
       Double DQN reduce la sobreestimación de valores Q separando la selección de la mejor acción en el estado
       siguiente (red en línea <code>&theta;</code>) de la evaluación de su valor Q (red objetivo <code>&theta;<sup>-</sup></code>):
@@ -139,16 +141,18 @@
       <li><b>Política &epsilon;-greedy y horizonte de pasos:</b> regulan la exploración inicial y el corte de episodios improductivos sin comer.</li>
     </ul>
 
-    <h2>Referencias externas</h2>
+    <h2>Ejemplos de aplicación y referencias</h2>
     <ul>
-      <li><a href="https://arxiv.org/abs/1509.06461" target="_blank" rel="noopener noreferrer">van Hasselt et al. (2015) — Deep Reinforcement Learning with Double Q-learning (arXiv)</a></li>
+      <li><a href="https://stable-baselines3.readthedocs.io/en/master/modules/dqn.html" target="_blank" rel="noopener noreferrer">Ejemplo práctico: Stable-Baselines3 DQN/Double DQN en Robótica y Juegos</a></li>
+      <li><a href="https://paperswithcode.com/method/double-dqn" target="_blank" rel="noopener noreferrer">Papers With Code — Benchmarks y aplicaciones de Double DQN</a></li>
+      <li><a href="https://arxiv.org/abs/1509.06461" target="_blank" rel="noopener noreferrer">van Hasselt et al. (2015) — Deep Reinforcement Learning with Double Q-learning</a></li>
       <li><a href="https://drl-dql.github.io/2018/11/14/post.html" target="_blank" rel="noopener noreferrer">DRL-DQL — Formulación matemática de DQN vs. Double DQN</a></li>
       <li><a href="https://en.wikipedia.org/wiki/Flood_fill" target="_blank" rel="noopener noreferrer">Wikipedia — Flood fill algorithm</a></li>
-      <li><a href="https://pytorch.org/docs/stable/index.html" target="_blank" rel="noopener noreferrer">PyTorch Documentation</a></li>
     </ul>
   </div>
 
   <div class="actions">
+    <a href="entrenamiento_dqn_4capas.html" class="btn btn-primary">Ver Entrenamiento (.py)</a>
     <a href="index_nokia_dqn_v5.html" class="btn">Jugar DQN 4 capas</a>
     <a href="index.html" class="btn">Volver al menú</a>
   </div>

@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Entrenamiento Q-Table (.py) - Snake IA</title>
+  <style>
+    body {
+      background-color: #2b2b2b;
+      font-family: monospace;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100dvh;
+      margin: 0;
+      padding: 12px;
+      box-sizing: border-box;
+    }
+    .nokia-phone {
+      background-color: #5a6572;
+      width: 100%;
+      max-width: 370px;
+      padding: 22px 18px 26px;
+      border-radius: 30px;
+      box-sizing: border-box;
+      box-shadow: 0 10px 20px rgba(0,0,0,0.5), inset 0 2px 5px rgba(255,255,255,0.2);
+      color: #fff;
+    }
+    .screen-border {
+      background-color: #a4c200;
+      border: 4px solid #333;
+      border-radius: 10px;
+      padding: 14px 12px;
+      box-shadow: inset 0 0 10px rgba(0,0,0,0.3);
+      color: #000;
+      text-align: left;
+    }
+    .header {
+      font-weight: bold;
+      font-size: 13px;
+      border-bottom: 2px solid #000;
+      padding-bottom: 6px;
+      margin-bottom: 10px;
+      text-align: center;
+    }
+    h2 {
+      font-size: 12px;
+      margin: 12px 0 5px;
+      text-transform: uppercase;
+    }
+    p, li {
+      font-size: 11px;
+      line-height: 1.45;
+      margin: 4px 0;
+    }
+    ul, ol {
+      padding-left: 16px;
+      margin: 4px 0 8px;
+    }
+    .math-box {
+      background-color: #97b300;
+      border: 1px solid #000;
+      padding: 7px 8px;
+      font-size: 10px;
+      line-height: 1.45;
+      margin: 6px 0 8px;
+      word-break: break-word;
+    }
+    a {
+      color: #000;
+      font-weight: bold;
+    }
+    .actions {
+      margin-top: 14px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      justify-content: center;
+    }
+    .btn {
+      background-color: #88929e;
+      color: #fff;
+      border: none;
+      padding: 7px 12px;
+      border-radius: 4px;
+      font-weight: bold;
+      cursor: pointer;
+      font-size: 11px;
+      text-decoration: none;
+      font-family: monospace;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.3);
+    }
+    .btn:hover { background-color: #6d7782; }
+  </style>
+</head>
+<body>
+
+<div class="nokia-phone">
+  <div class="screen-border">
+    <div class="header">ENTRENAMIENTO: training_iaSnakeV2.py</div>
+
+    <h2>1. Definición de Estados (s) y Acciones (a)</h2>
+    <ul>
+      <li><b>Estado (s) — Clave de texto discreta:</b> <code>get_state()</code> resume el entorno en una cadena de 13 dígitos dividida en 4 grupos (ej. <code>"210_010_001_1000"</code>):
+        <ul>
+          <li><code>ray_dist</code> (3): distancia frente, derecha e izquierda (<code>0</code>: &le;1 celda, <code>1</code>: &le;3, <code>2</code>: &gt;3).</li>
+          <li><code>ray_body</code> (3): <code>1</code> si el obstáculo es cuerpo, <code>0</code> si es muro.</li>
+          <li><code>space</code> (3): <code>1</code> si el espacio libre BFS es menor a <code>len(snake)</code>.</li>
+          <li><code>food</code> (4): producto punto que indica si la comida está al frente, derecha, izquierda o atrás.</li>
+        </ul>
+      </li>
+      <li><b>Acciones (a) — 3 giros relativos:</b>
+        <ul>
+          <li><code>0</code>: seguir recto (mantiene dirección actual <code>curr_idx</code>).</li>
+          <li><code>1</code>: girar 90&deg; a la derecha (<code>(curr_idx + 1) % 4</code>).</li>
+          <li><code>2</code>: girar 90&deg; a la izquierda (<code>(curr_idx + 3) % 4</code>).</li>
+        </ul>
+      </li>
+    </ul>
+
+    <h2>2. ¿Cómo se incluye en la Tabla Q?</h2>
+    <p>
+      <b>SÍ aplica tabla explícita:</b> se usa un diccionario Python <code>q_table = {}</code>. No hay filtro de descarte:
+    </p>
+    <ul>
+      <li><b>Creación automática:</b> cada vez que <code>get_q_values(state)</code> consulta un estado que no existe en <code>q_table</code>, lo inserta automáticamente inicializado en <code>[0.0, 0.0, 0.0]</code> (un valor por acción).</li>
+      <li><b>Actualización continua:</b> cada visita a ese estado sobreescribe el valor de la acción ejecutada, refinándolo a lo largo de los 80,000 episodios.</li>
+    </ul>
+
+    <h2>3. Paso a Paso en Cada Episodio y Ecuación</h2>
+    <p>
+      En cada uno de los <b>80,000 episodios</b> (<code>&alpha;=0.1</code>, <code>&gamma;=0.95</code>, <code>&epsilon;: 1.0&rarr;0.01</code>):
+    </p>
+    <ol>
+      <li><b>Inicio:</b> serpiente de 4 celdas en <code>(8,8)..(5,8)</code> hacia el Este, <code>score=0</code> y comida aleatoria.</li>
+      <li><b>Decisión (&epsilon;-greedy):</b> con probabilidad <code>&epsilon;</code> elige acción al azar; si no, toma <code>argmax(q_table[state])</code>.</li>
+      <li><b>Recompensa (R):</b> mueve la cabeza y asigna <code>-50.0</code> (choque o bucle <code>&gt; 100*(score//10+1)</code>), <code>+50.0</code> (come) o <code>-0.1</code> (paso normal).</li>
+      <li><b>¿Dónde se aplica la ecuación?:</b> <b>justo después de mover la serpiente</b>, al obtener <code>next_state = get_state(...)</code>, se actualiza la celda <code>q_table[state][action]</code> antes de pasar al siguiente fotograma:</li>
+    </ol>
+    <div class="math-box">
+      Q(s,a) &larr; Q(s,a) + &alpha; &middot; [ R + &gamma; &middot; max<sub>a'</sub> Q(s',a') - Q(s,a) ]
+    </div>
+    <ol start="5">
+      <li><b>Fin de episodio:</b> al morir, resta <code>0.00005</code> a <code>&epsilon;</code>. Al final exporta <code>qtable_colab.json</code>.</li>
+    </ol>
+
+    <h2>4. Aplicaciones Reales de Q-Learning Tabular</h2>
+    <ul>
+      <li><b>Semáforos adaptativos:</b> estados discretos de densidad vehicular (baja, media, alta) para decidir cambios de luz.</li>
+      <li><b>Enrutamiento de paquetes en redes:</b> selección de nodos vecinos con menor latencia acumulada.</li>
+      <li><b>Control de inventarios:</b> decidir reposición diaria según niveles discretos de stock y demanda.</li>
+    </ul>
+
+    <h2>Enlaces de Refuerzo</h2>
+    <ul>
+      <li><a href="https://www.sutton-barto.com/" target="_blank" rel="noopener noreferrer">Sutton &amp; Barto — Reinforcement Learning (Cap. 6: TD Learning)</a></li>
+      <li><a href="https://www.datacamp.com/tutorial/introduction-q-learning-beginner-tutorial" target="_blank" rel="noopener noreferrer">DataCamp — Guía paso a paso de Q-Learning Tabular</a></li>
+      <li><a href="https://en.wikipedia.org/wiki/Bellman_equation" target="_blank" rel="noopener noreferrer">Wikipedia — Ecuación de Bellman</a></li>
+    </ul>
+  </div>
+
+  <div class="actions">
+    <a href="modelo_qtable.html" class="btn">&larr; Volver a Modelo Q-Table</a>
+    <a href="index.html" class="btn">Menú Principal</a>
+  </div>
+</div>
+
+</body>
+</html>

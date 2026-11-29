@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Guía Básica de Reinforcement Learning - Snake IA</title>
+  <style>
+    body {
+      background-color: #2b2b2b;
+      font-family: monospace;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100dvh;
+      margin: 0;
+      padding: 12px;
+      box-sizing: border-box;
+    }
+    .nokia-phone {
+      background-color: #5a6572;
+      width: 100%;
+      max-width: 370px;
+      padding: 22px 18px 26px;
+      border-radius: 30px;
+      box-sizing: border-box;
+      box-shadow: 0 10px 20px rgba(0,0,0,0.5), inset 0 2px 5px rgba(255,255,255,0.2);
+      color: #fff;
+    }
+    .screen-border {
+      background-color: #a4c200;
+      border: 4px solid #333;
+      border-radius: 10px;
+      padding: 14px 12px;
+      box-shadow: inset 0 0 10px rgba(0,0,0,0.3);
+      color: #000;
+      text-align: left;
+    }
+    .header {
+      font-weight: bold;
+      font-size: 13px;
+      border-bottom: 2px solid #000;
+      padding-bottom: 6px;
+      margin-bottom: 10px;
+      text-align: center;
+    }
+    h2 {
+      font-size: 12px;
+      margin: 14px 0 5px;
+      text-transform: uppercase;
+      border-bottom: 1px dashed #000;
+      padding-bottom: 2px;
+    }
+    h3 {
+      font-size: 11px;
+      margin: 8px 0 3px;
+    }
+    p, li {
+      font-size: 11px;
+      line-height: 1.45;
+      margin: 4px 0;
+    }
+    ul, ol {
+      padding-left: 16px;
+      margin: 4px 0 8px;
+    }
+    .highlight-box {
+      background-color: #97b300;
+      border: 1px solid #000;
+      padding: 7px 8px;
+      font-size: 10.5px;
+      line-height: 1.45;
+      margin: 6px 0 8px;
+    }
+    .actions {
+      margin-top: 14px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      justify-content: center;
+    }
+    .btn {
+      background-color: #88929e;
+      color: #fff;
+      border: none;
+      padding: 7px 12px;
+      border-radius: 4px;
+      font-weight: bold;
+      cursor: pointer;
+      font-size: 11px;
+      text-decoration: none;
+      font-family: monospace;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.3);
+    }
+    .btn:hover { background-color: #6d7782; }
+  </style>
+</head>
+<body>
+
+<div class="nokia-phone">
+  <div class="screen-border">
+    <div class="header">GUÍA SIMPLE: ¿CÓMO APRENDE SNAKE IA?</div>
+
+    <p>
+      Entrenar a la serpiente es como aprender a jugar un videojuego nuevo sin instrucciones: <b>probar movimientos, ver si gana puntos o pierde, y recordar qué conviene hacer en cada situación</b>.
+    </p>
+
+    <h2>1. Conceptos Base del Juego</h2>
+    <ul>
+      <li><b>Estado (¿Qué ve?):</b> es una "foto" resumida alrededor de la cabeza: si hay muros o cuerpo cerca, cuánto espacio libre queda y hacia dónde está la comida.</li>
+      <li><b>Acciones (¿Qué hace?):</b> en cada turno solo elige entre 3 opciones:
+        <ul>
+          <li><code>0</code>: Seguir derecho.</li>
+          <li><code>1</code>: Girar a la derecha.</li>
+          <li><code>2</code>: Girar a la izquierda.</li>
+        </ul>
+      </li>
+      <li><b>Recompensa (Premios y castigos):</b>
+        <ul>
+          <li><b>Come manzana:</b> premio grande (<code>+50</code> o <code>+25</code> pts).</li>
+          <li><b>Choca o da vueltas sin fin:</b> castigo fuerte (<code>-50</code> o <code>-20</code> pts).</li>
+          <li><b>Paso normal:</b> ajuste pequeño (<code>-0.1</code> por tiempo, o <code>+0.15</code> si se acerca a la comida).</li>
+        </ul>
+      </li>
+    </ul>
+
+    <h2>2. Entrenamiento vs. Inferencia</h2>
+    <p>
+      <b>Todo el ciclo de episodios en Python es aprendizaje:</b> en cada partida el programa sigue dando premios/castigos y ajustando la memoria o red neuronal.
+    </p>
+    <ul>
+      <li><b>Exploración (Azar):</b> empieza en <b>100%</b> (<code>&epsilon; = 1.0</code>). La serpiente se mueve al azar para descubrir el tablero.</li>
+      <li><b>Explotación (Experiencia):</b> conforme pasan los episodios, el azar baja hasta <b>1%</b> (<code>0.01</code>) y el 99% restante usa lo aprendido.</li>
+      <li><b>Inferencia (Jugar en la web):</b> ocurre <b>después</b> del entrenamiento. Se exporta el archivo <code>.json</code> y el navegador lo usa para jugar sin volver a modificar sus valores.</li>
+    </ul>
+    <div class="highlight-box">
+      <b>¿Cuándo llega al 1% de azar?</b><br>
+      &bull; <b>Q-Table:</b> ~episodio 19,800 (de 80,000).<br>
+      &bull; <b>DQN 2 Capas:</b> ~episodio 7,675 (de 12,000).<br>
+      &bull; <b>Double DQN 4 Capas:</b> ~episodio 18,418 (de 25,000).
+    </div>
+
+    <h2>3. Diferencia Entre los 3 Modelos</h2>
+
+    <h3>A) Q-Table — La libreta de apuntes</h3>
+    <ul>
+      <li><b>Cómo funciona:</b> guarda cada situación exacta en una tabla (diccionario) con tres puntajes iniciales <code>[0, 0, 0]</code> y los actualiza paso a paso según el premio obtenido.</li>
+      <li><b>Limitación:</b> si aparece una situación ligeramente distinta que nunca vio, tiene que adivinar. Necesita <b>80,000 episodios</b>.</li>
+    </ul>
+
+    <h3>B) DQN 2 Capas — Intuición con Red Neuronal</h3>
+    <ul>
+      <li><b>Cómo funciona:</b> usa 16 sensores con decimales exactos. Como hay millones de combinaciones, reemplaza la tabla por una <b>red neuronal</b> que detecta patrones generales.</li>
+      <li><b>Truco de estudio:</b> guarda sus últimas 50,000 jugadas y repasa 128 al azar en cada turno. Aprende en <b>12,000 episodios</b>.</li>
+    </ul>
+
+    <h3>C) Double DQN 4 Capas — Pensar antes de encerrarse</h3>
+    <ul>
+      <li><b>Sensores de escape (19 datos):</b> revisa si tras dar un paso <b>todavía ve un camino libre hacia su propia cola</b>. Si puede alcanzar su cola, nunca quedará atrapada.</li>
+      <li><b>Castigo por trampa:</b> si come pero queda sin salida, pierde parte del premio.</li>
+      <li><b>Doble revisión (25,000 episodios):</b> una red propone la mejor jugada y una segunda red "juez" más prudente verifica si conviene, evitando errores cuando la serpiente es muy larga.</li>
+    </ul>
+
+    <h2>4. Resumen Rápido</h2>
+    <ol>
+      <li><b>Q-Table:</b> memoriza jugadas exactas en una libreta.</li>
+      <li><b>DQN 2 Capas:</b> generaliza distancias con una red neuronal y repasa recuerdos.</li>
+      <li><b>Double DQN 4 Capas:</b> vigila su cola y usa doble verificación para no encerrarse.</li>
+    </ol>
+  </div>
+
+  <div class="actions">
+    <a href="index.html" class="btn">Volver al menú</a>
+  </div>
+</div>
+
+</body>
+</html>

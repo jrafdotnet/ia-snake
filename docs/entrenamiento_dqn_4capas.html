@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Entrenamiento Double DQN 4 Capas (.py) - Snake IA</title>
+  <style>
+    body {
+      background-color: #2b2b2b;
+      font-family: monospace;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100dvh;
+      margin: 0;
+      padding: 12px;
+      box-sizing: border-box;
+    }
+    .nokia-phone {
+      background-color: #5a6572;
+      width: 100%;
+      max-width: 370px;
+      padding: 22px 18px 26px;
+      border-radius: 30px;
+      box-sizing: border-box;
+      box-shadow: 0 10px 20px rgba(0,0,0,0.5), inset 0 2px 5px rgba(255,255,255,0.2);
+      color: #fff;
+    }
+    .screen-border {
+      background-color: #a4c200;
+      border: 4px solid #333;
+      border-radius: 10px;
+      padding: 14px 12px;
+      box-shadow: inset 0 0 10px rgba(0,0,0,0.3);
+      color: #000;
+      text-align: left;
+    }
+    .header {
+      font-weight: bold;
+      font-size: 13px;
+      border-bottom: 2px solid #000;
+      padding-bottom: 6px;
+      margin-bottom: 10px;
+      text-align: center;
+    }
+    h2 {
+      font-size: 12px;
+      margin: 12px 0 5px;
+      text-transform: uppercase;
+    }
+    p, li {
+      font-size: 11px;
+      line-height: 1.45;
+      margin: 4px 0;
+    }
+    ul, ol {
+      padding-left: 16px;
+      margin: 4px 0 8px;
+    }
+    .math-box {
+      background-color: #97b300;
+      border: 1px solid #000;
+      padding: 7px 8px;
+      font-size: 10px;
+      line-height: 1.45;
+      margin: 6px 0 8px;
+      word-break: break-word;
+    }
+    a {
+      color: #000;
+      font-weight: bold;
+    }
+    .actions {
+      margin-top: 14px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      justify-content: center;
+    }
+    .btn {
+      background-color: #88929e;
+      color: #fff;
+      border: none;
+      padding: 7px 12px;
+      border-radius: 4px;
+      font-weight: bold;
+      cursor: pointer;
+      font-size: 11px;
+      text-decoration: none;
+      font-family: monospace;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.3);
+    }
+    .btn:hover { background-color: #6d7782; }
+  </style>
+</head>
+<body>
+
+<div class="nokia-phone">
+  <div class="screen-border">
+    <div class="header">ENTRENAMIENTO: train_snake_dqn_kaggle_v5.py</div>
+
+    <h2>1. Definición de Estados (s) y Acciones (a)</h2>
+    <ul>
+      <li><b>Estado (s) — Vector continuo de 19 números (<code>float32</code>):</b> amplía el vector de 16 entradas con 3 señales de escape:
+        <ul>
+          <li><code>d_f..d_fl</code> (7): rayos continuos inversos (<code>1/dist</code>).</li>
+          <li><code>sp_f, sp_r, sp_l</code> (3): proporción de tablero libre (<code>count/256</code>).</li>
+          <li><code>tail_f, tail_r, tail_l</code> (3): <code>1.0</code> si desde esa casilla existe camino BFS hasta la punta de la cola (<code>snake[-1]</code>), <code>0.0</code> si queda aislada.</li>
+          <li><code>food</code> (4), <code>norm_len</code> (1) y <code>danger_immediate</code> (1, si <code>sp_f == 0</code>).</li>
+        </ul>
+      </li>
+      <li><b>Acciones (a) — 3 salidas neuronales:</b> <code>0</code> (seguir recto), <code>1</code> (girar derecha), <code>2</code> (girar izquierda).</li>
+    </ul>
+
+    <h2>2. ¿Hay Tabla Q? (Memoria y Guardado)</h2>
+    <p>
+      <b>NO existe tabla Q:</b> la función de valor se codifica en los pesos de una red neuronal profunda de 4 capas lineales:
+    </p>
+    <div class="math-box">
+      19 &rarr; 128 (ReLU) &rarr; 128 (ReLU) &rarr; 64 (ReLU) &rarr; 3 salidas Q
+    </div>
+    <ul>
+      <li><b>Replay Buffer (<code>100,000</code> transiciones):</b> almacena experiencias <code>(s, a, r, s', done)</code> en una cola circular.</li>
+      <li><b>Criterio de guardado y validación:</b> cada 500 episodios guarda <code>dqn_weights_best.json</code> <b>solo si</b> <code>avg_score &gt; best_avg</code>, ejecutando <code>validate_model_json()</code> para verificar dimensiones antes de exportar.</li>
+    </ul>
+
+    <h2>3. Paso a Paso en Cada Episodio y Ecuación</h2>
+    <p>
+      Durante <b>25,000 episodios</b> (<code>LR=0.0005</code>, <code>&gamma;=0.99</code>, <code>BATCH=128</code>):
+    </p>
+    <ol>
+      <li><b>Inicio:</b> serpiente en <code>(8,8)..(5,8)</code> mirando al Este, calcula vector <code>state</code> de 19 valores.</li>
+      <li><b>Decisión (&epsilon;-greedy):</b> guarda <code>prev_free_ratio</code>; explora al azar con probabilidad <code>&epsilon;</code> o toma <code>policy_net(state).argmax()</code>.</li>
+      <li><b>Recompensas Anti-Encierro:</b> <code>-25.0</code> (choque/bucle <code>&gt;150*(score//10+1)</code>), <code>+100.0</code> (tablero lleno), <code>+20.0</code> por comer (<code>-12.0</code> si queda sin ver su cola), <code>+0.08/-0.10</code> por distancia, <code>-3.5*space_drop</code> si entra en callejón, hasta <code>-6.0</code> si pierde acceso a la cola y <code>+0.03</code> si la mantiene visible.</li>
+      <li><b>¿Dónde se aplica la ecuación?:</b> <b>en cada paso con <code>len(memory) &ge; 128</code></b>, sobre un mini-lote de 128 muestras. Double DQN desacopla la elección (<code>policy_net &theta;</code>) de la evaluación (<code>target_net &theta;<sup>-</sup></code>) para evitar sobreestimar valores Q:</li>
+    </ol>
+    <div class="math-box">
+      a* = argmax<sub>a'</sub> Q(s'<sub>j</sub>, a'; &theta;)<br>
+      y<sub>j</sub> = r<sub>j</sub> + &gamma; &middot; Q(s'<sub>j</sub>, a*; &theta;<sup>-</sup>) &middot; (1 - done<sub>j</sub>)
+    </div>
+    <ol start="5">
+      <li><b>Cierre de episodio:</b> multiplica <code>&epsilon; *= 0.99975</code> y cada 10 episodios sincroniza <code>target_net</code>.</li>
+    </ol>
+
+    <h2>4. Aplicaciones Reales de Double DQN</h2>
+    <ul>
+      <li><b>Robótica en almacenes (AGVs):</b> navegación evitando bloqueos mutuos en pasillos estrechos.</li>
+      <li><b>Trading algorítmico:</b> evita sobreestimar retornos en mercados financieros con alto ruido.</li>
+      <li><b>Conducción autónoma:</b> cambio de carril evaluando espacio libre y rutas de escape seguras.</li>
+    </ul>
+
+    <h2>Enlaces de Refuerzo</h2>
+    <ul>
+      <li><a href="https://arxiv.org/abs/1509.06461" target="_blank" rel="noopener noreferrer">van Hasselt et al. — Double Q-Learning (Paper oficial)</a></li>
+      <li><a href="https://spinningup.openai.com/en/latest/" target="_blank" rel="noopener noreferrer">OpenAI Spinning Up — Fundamentos de Deep RL</a></li>
+      <li><a href="https://www.geeksforgeeks.org/dsa/flood-fill-algorithm/" target="_blank" rel="noopener noreferrer">GeeksforGeeks — Algoritmo Flood-Fill (BFS)</a></li>
+    </ul>
+  </div>
+
+  <div class="actions">
+    <a href="modelo_dqn_4capas.html" class="btn">&larr; Volver a Modelo DQN 4 Capas</a>
+    <a href="index.html" class="btn">Menú Principal</a>
+  </div>
+</div>
+
+</body>
+</html>

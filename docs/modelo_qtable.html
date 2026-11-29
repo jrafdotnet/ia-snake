@@ -91,6 +91,8 @@
       box-shadow: 0 2px 4px rgba(0,0,0,0.3);
     }
     .btn:hover { background-color: #6d7782; }
+    .btn-primary { background-color: #2f3e46; }
+    .btn-primary:hover { background-color: #1f292e; }
   </style>
 </head>
 <body>
@@ -129,7 +131,7 @@
       <li><b>applyAction():</b> actualiza <code>dx</code> y <code>dy</code> según la acción elegida (seguir, girar derecha o girar izquierda).</li>
     </ol>
 
-    <h2>Matemática y metaparámteros</h2>
+    <h2>Matemática y metaparámetros</h2>
     <p>
       Durante el entrenamiento tabular se aproxima la ecuación de optimalidad de Bellman mediante diferencia temporal
       (TD) para actualizar <code>Q(s, a)</code> con recompensa inmediata <code>r</code> y el máximo valor futuro en
@@ -141,17 +143,18 @@
       <li><b>Exploración (&epsilon; y decaimiento):</b> equilibra probar acciones aleatorias (explorar) frente a elegir el mejor <code>Q</code> conocido (explotar).</li>
     </ul>
 
-    <h2>Referencias externas</h2>
+    <h2>Ejemplos de aplicación y referencias</h2>
     <ul>
+      <li><a href="https://gymnasium.farama.org/tutorials/training_agents/blackjack_tutorial/" target="_blank" rel="noopener noreferrer">Ejemplo práctico: Q-Learning tabular en Blackjack (Gymnasium)</a></li>
+      <li><a href="https://gymnasium.farama.org/environments/toy_text/frozen_lake/" target="_blank" rel="noopener noreferrer">Ejemplo práctico: Navegación en cuadrícula FrozenLake</a></li>
       <li><a href="https://en.wikipedia.org/wiki/Q-learning" target="_blank" rel="noopener noreferrer">Wikipedia — Q-learning</a></li>
-      <li><a href="https://www.geeksforgeeks.org/machine-learning/q-learning-in-python/" target="_blank" rel="noopener noreferrer">GeeksforGeeks — Ecuación de Bellman y metaparámteros en Q-Learning</a></li>
+      <li><a href="https://www.geeksforgeeks.org/machine-learning/q-learning-in-python/" target="_blank" rel="noopener noreferrer">GeeksforGeeks — Ecuación de Bellman en Python</a></li>
       <li><a href="https://huggingface.co/blog/RDTvlokip/when-ai-learns-by-trial-and-error" target="_blank" rel="noopener noreferrer">Hugging Face Blog — Q-Learning (&alpha;, &gamma;, &epsilon;)</a></li>
-      <li><a href="https://gymnasium.farama.org/" target="_blank" rel="noopener noreferrer">Farama Foundation — Gymnasium (RL)</a></li>
-      <li><a href="https://developer.mozilla.org/en-US/docs/Web/API/Canvas_API" target="_blank" rel="noopener noreferrer">MDN — HTML Canvas API</a></li>
     </ul>
   </div>
 
   <div class="actions">
+    <a href="entrenamiento_qtable.html" class="btn btn-primary">Ver Entrenamiento (.py)</a>
     <a href="index_v2.html" class="btn">Jugar Q-Table</a>
     <a href="index.html" class="btn">Volver al menú</a>
   </div>

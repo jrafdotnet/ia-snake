@@ -91,6 +91,8 @@
       box-shadow: 0 2px 4px rgba(0,0,0,0.3);
     }
     .btn:hover { background-color: #6d7782; }
+    .btn-primary { background-color: #2f3e46; }
+    .btn-primary:hover { background-color: #1f292e; }
   </style>
 </head>
 <body>
@@ -127,7 +129,7 @@
       <li><b>predictNeuralQ():</b> propaga el vector de entrada capa por capa (<code>weights</code> + <code>biases</code> + <code>ReLU</code>) hasta obtener los valores Q de salida.</li>
     </ol>
 
-    <h2>Matemática y metaparámteros</h2>
+    <h2>Matemática y metaparámetros</h2>
     <p>
       En lugar de una tabla discreta, DQN aproxima <code>Q(s, a; &theta;)</code> mediante una red neuronal y
       minimiza una función de pérdida (como MSE o Huber) frente a un objetivo TD calculado con <code>r + &gamma; max<sub>a'</sub> Q(s', a'; &theta;<sup>-</sup>)</code>.
@@ -138,16 +140,18 @@
       <li><b>Tasa de aprendizaje (lr) y factor de descuento (&gamma;):</b> regulan el tamaño del paso del optimizador y el peso del valor futuro.</li>
     </ul>
 
-    <h2>Referencias externas</h2>
+    <h2>Ejemplos de aplicación y referencias</h2>
     <ul>
+      <li><a href="https://pytorch.org/tutorials/intermediate/reinforcement_q_learning.html" target="_blank" rel="noopener noreferrer">Ejemplo práctico: Equilibrio de péndulo CartPole con DQN (PyTorch)</a></li>
+      <li><a href="https://gymnasium.farama.org/environments/box2d/lunar_lander/" target="_blank" rel="noopener noreferrer">Ejemplo práctico: Aterrizaje autónomo LunarLander-v3</a></li>
       <li><a href="https://www.cs.toronto.edu/~vmnih/docs/dqn.pdf" target="_blank" rel="noopener noreferrer">Mnih et al. (2015) — Playing Atari with Deep RL (DQN)</a></li>
-      <li><a href="https://huggingface.co/learn/deep-rl-course/unit3/deep-q-algorithm" target="_blank" rel="noopener noreferrer">Hugging Face Deep RL Course — Fundamentos matemáticos y metaparámteros de DQN</a></li>
-      <li><a href="https://pytorch.org/tutorials/intermediate/reinforcement_q_learning.html" target="_blank" rel="noopener noreferrer">PyTorch Tutorial — Reinforcement Q-Learning</a></li>
+      <li><a href="https://huggingface.co/learn/deep-rl-course/unit3/deep-q-algorithm" target="_blank" rel="noopener noreferrer">Hugging Face Deep RL Course — Deep Q-Learning</a></li>
       <li><a href="https://en.wikipedia.org/wiki/Multilayer_perceptron" target="_blank" rel="noopener noreferrer">Wikipedia — Multilayer Perceptron</a></li>
     </ul>
   </div>
 
   <div class="actions">
+    <a href="entrenamiento_dqn_2capas.html" class="btn btn-primary">Ver Entrenamiento (.py)</a>
     <a href="index_nokia_dqn_v3.html" class="btn">Jugar DQN 2 capas</a>
     <a href="index.html" class="btn">Volver al menú</a>
   </div>
